@@ -43,14 +43,9 @@ class SleepCheckWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) 
             // No feed yet, or it expired: start one. What was written before
             // now is the periodic send's to carry.
             if (next == null) next = Health.changesToken(c, setOf(Health.SLEEP))
-            val now = System.currentTimeMillis()
-            if (found) {
-                Scheduler.now(c, Module.HEALTH)
-                prefs.setLong(Prefs.HEALTH_SLEEP_FOUND, now)
-            }
+            if (found) Scheduler.now(c, Module.HEALTH)
             prefs.setString(Prefs.HEALTH_SLEEP_CHANGES, next)
-            val last = prefs.long(Prefs.HEALTH_SLEEP_FOUND)
-            if (SleepCheck.again(found, attempt, if (last == 0L) null else now - last)) Scheduler.sleepCheck(c, attempt + 1)
+            if (SleepCheck.again(found, attempt)) Scheduler.sleepCheck(c, attempt + 1)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

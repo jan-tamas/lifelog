@@ -41,8 +41,7 @@ one day per request. Deletions are not sent.
 A night's sleep does not wait for that schedule (since 0.1.4). Health Connect
 tells no app that a record arrived, so Lifelog looks at every unlock, and then
 every 3 minutes for half an hour, in a second change feed that holds sleep
-records only; once a night has arrived, an unlock looks once and no more for
-12 hours. A look is one local read. When a sleep record was written or
+records only. A look is one local read. When a sleep record was written or
 rewritten, the ordinary send above runs at once, so the payload is the same
 one, only sooner.
 
