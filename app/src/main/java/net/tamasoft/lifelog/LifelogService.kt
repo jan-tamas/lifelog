@@ -23,6 +23,22 @@ import androidx.core.app.ServiceCompat
 class LifelogService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Android delivers an unlock only to a receiver registered while running,
+    // never to one named in the manifest; this service runs whenever a module is on.
+    private val unlock = UnlockReceiver()
+
+    override fun onCreate() {
+        super.onCreate()
+        androidx.core.content.ContextCompat.registerReceiver(this, unlock,
+            android.content.IntentFilter(Intent.ACTION_USER_PRESENT),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(unlock) }
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = Prefs(this)
         val n = notice(this, prefs)

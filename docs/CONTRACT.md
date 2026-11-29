@@ -36,7 +36,17 @@ a night's sleep is written hours after it began). On the first send, and
 whenever the feed has to start again (the allowed kinds changed, or Health
 Connect let it expire), the records are read by time instead: from three days
 back on the first send, else from two days before the last good one, at most
-one day per request. Deletions are not sent. The receiver must treat a record
+one day per request. Deletions are not sent.
+
+A night's sleep does not wait for that schedule (since 0.1.4). Health Connect
+tells no app that a record arrived, so Lifelog looks at every unlock, and then
+every 3 minutes for half an hour, in a second change feed that holds sleep
+records only; once a night has arrived, an unlock looks once and no more for
+12 hours. A look is one local read. When a sleep record was written or
+rewritten, the ordinary send above runs at once, so the payload is the same
+one, only sooner.
+
+The receiver must treat a record
 sent twice, or sent by HC Webhook as well, as one.
 
 ## Location: `POST {url}/owntracks/{tokens.location}`

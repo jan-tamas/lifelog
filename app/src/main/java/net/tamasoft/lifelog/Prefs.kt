@@ -73,6 +73,8 @@ class Prefs(c: Context) {
         const val HEALTH_MARK = "health.mark"
         const val HEALTH_CHANGES = "health.changesToken"
         const val HEALTH_CHANGES_KINDS = "health.changesKinds"
+        const val HEALTH_SLEEP_CHANGES = "health.sleepChangesToken"
+        const val HEALTH_SLEEP_FOUND = "health.sleepFound"
         const val HEALTH_HOURS = "health.hours"
         const val PHOTOS_MARK_ADDED = "photos.markAdded"
         const val PHOTOS_MARK_ID = "photos.markId"

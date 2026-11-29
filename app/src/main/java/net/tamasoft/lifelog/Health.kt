@@ -92,6 +92,29 @@ object Health {
     suspend fun changesToken(c: Context, kinds: Set<String>): String =
         HealthConnectClient.getOrCreate(c).getChangesToken(ChangesTokenRequest(kinds.map { KINDS.getValue(it) }.toSet()))
 
+    const val SLEEP = "sleep"
+
+    /** May sleep be read at all? Asked before every look, so it reads no record. */
+    suspend fun maySleep(c: Context): Boolean =
+        HealthPermission.getReadPermission(SleepSessionRecord::class) in granted(c)
+
+    /** Whether a feed holds anything written or rewritten since its token, and where it now stands. */
+    class Written(val any: Boolean, val next: String, val expired: Boolean)
+
+    /** Reads a feed to its end without turning a record into JSON: the look [SleepCheckWorker] takes. */
+    suspend fun written(c: Context, token: String): Written {
+        val client = HealthConnectClient.getOrCreate(c)
+        var at = token
+        var any = false
+        while (true) {
+            val resp = client.getChanges(at)
+            if (resp.changesTokenExpired) return Written(false, token, expired = true)
+            if (resp.changes.any { it is UpsertionChange }) any = true
+            at = resp.nextChangesToken
+            if (!resp.hasMore) return Written(any, at, expired = false)
+        }
+    }
+
     /** One page of the change feed. `expired`: the token is too old, nothing was read. */
     class Changes(val records: Map<String, List<JSONObject>>, val next: String, val more: Boolean, val expired: Boolean)
 

@@ -200,6 +200,24 @@ class OwnTracksTest {
  * the receiver's own parsers. Run, then copy build/contract/ into the vault's
  * tests/fixtures/lifelog/.
  */
+class SleepCheckTest {
+    private val hour = 3_600_000L
+
+    @Test fun anUnlockLooksForHalfAnHourUntilTheNightIsThere() {
+        assertTrue(SleepCheck.again(found = false, attempt = 0, sinceFoundMs = null))
+        assertTrue(SleepCheck.again(found = false, attempt = 8, sinceFoundMs = 20 * hour))
+        assertFalse(SleepCheck.again(found = false, attempt = 9, sinceFoundMs = 20 * hour))   // the tenth look is the last
+        assertFalse(SleepCheck.again(found = true, attempt = 0, sinceFoundMs = 0))
+        assertEquals(30, SleepCheck.EVERY_MINUTES * SleepCheck.LOOKS)
+    }
+
+    @Test fun afterTheNightArrivedAnUnlockLooksOnce() {
+        assertFalse(SleepCheck.again(found = false, attempt = 0, sinceFoundMs = 2 * hour))
+        assertTrue(SleepCheck.again(found = false, attempt = 0, sinceFoundMs = 12 * hour))
+        assertTrue(SleepCheck.again(found = false, attempt = 0, sinceFoundMs = -5))            // the clock was set back
+    }
+}
+
 class ContractFixtures {
     private val z = ZoneId.of("Europe/Prague")
     private fun ms(s: String) = Instant.parse(s).toEpochMilli()

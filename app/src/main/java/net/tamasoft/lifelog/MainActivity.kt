@@ -345,7 +345,8 @@ class MainActivity : ComponentActivity() {
         val granted = healthGranted
         ModuleSection(prefs, cfg, Module.HEALTH,
             "Health Connect's records (steps, heart rate, sleep, workouts, meditation and the rest), " +
-                "in HC Webhook's format, to the receiver's health route.") {
+                "in HC Webhook's format, to the receiver's health route. A night's sleep is sent when " +
+                "the watch has written it: Lifelog looks each time the phone is unlocked.") {
             if (!Health.available(c)) {
                 Text("Health Connect is not available on this phone.", color = MaterialTheme.colorScheme.error)
             } else {

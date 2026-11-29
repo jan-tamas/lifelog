@@ -65,6 +65,28 @@ object Scheduler {
 
     const val NOW = "now"
 
+    /**
+     * Look for a newly written night's sleep: at once after an unlock
+     * ([attempt] 0, replacing a run of looks still going), then the looks
+     * that follow it. No network needed: the look is local.
+     */
+    fun sleepCheck(c: Context, attempt: Int) {
+        val req = OneTimeWorkRequestBuilder<SleepCheckWorker>()
+            .setInputData(androidx.work.Data.Builder().putInt(SleepCheckWorker.ATTEMPT, attempt).build())
+            .setInitialDelay(if (attempt == 0) 0 else net.tamasoft.lifelog.core.SleepCheck.EVERY_MINUTES, TimeUnit.MINUTES)
+            .build()
+        // APPEND_OR_REPLACE would queue behind the running look that asks for
+        // the next one; REPLACE from inside that look would cancel it. So the
+        // unlock and the follow-up looks have a name each.
+        val wm = WorkManager.getInstance(c)
+        if (attempt == 0) {
+            wm.cancelUniqueWork("sleep-check-next")
+            wm.enqueueUniqueWork("sleep-check", ExistingWorkPolicy.KEEP, req)
+        } else {
+            wm.enqueueUniqueWork("sleep-check-next", ExistingWorkPolicy.REPLACE, req)
+        }
+    }
+
     /** After a new location message: send it as soon as there is a network. */
     fun locationQueued(c: Context) {
         val req = OneTimeWorkRequestBuilder<LocationUploadWorker>().setConstraints(connected).build()
