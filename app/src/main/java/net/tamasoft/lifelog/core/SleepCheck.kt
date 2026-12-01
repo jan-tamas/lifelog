@@ -16,4 +16,11 @@ object SleepCheck {
 
     /** Look again after look number [attempt] (the unlock's own look is 0)? */
     fun again(found: Boolean, attempt: Int) = !found && attempt + 1 < LOOKS
+
+    /** What the health send says started it (header `X-Trigger`). */
+    const val SCHEDULE = "schedule"
+    const val BUTTON = "button"
+
+    /** The look that found the night: `sleep-look-1` is the unlock's own, `-2` three minutes later. */
+    fun trigger(attempt: Int) = "sleep-look-${attempt + 1}"
 }

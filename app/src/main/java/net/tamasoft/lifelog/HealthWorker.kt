@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.tamasoft.lifelog.core.HealthJson
 import net.tamasoft.lifelog.core.Http
+import net.tamasoft.lifelog.core.SleepCheck
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -40,6 +41,8 @@ class HealthWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         if (!Health.available(c)) { prefs.err(Module.HEALTH, "Health Connect is not available on this phone."); return@withContext Result.success() }
         val now = Instant.now()
         val closed = !MainActivity.shown
+        // Told to the receiver with every send, so its log shows what a send answered to.
+        val why = inputData.getString(Scheduler.WHY) ?: SleepCheck.SCHEDULE
         var records = 0
         var sends = 0
 
@@ -48,7 +51,8 @@ class HealthWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             val n = data.values.sumOf { it.size }
             if (n == 0) return null
             val body = HealthJson.payload(data, "lifelog ${BuildConfig.VERSION_NAME}", Instant.now())
-            val r = Http.post("${cfg.url}/hc/$token", body.toByteArray(), "application/json", timeoutMs = 300_000)
+            val r = Http.post("${cfg.url}/hc/$token", body.toByteArray(), "application/json",
+                mapOf("X-Trigger" to why), timeoutMs = 300_000)
             if (!r.ok) {
                 prefs.err(Module.HEALTH, "The receiver answered ${r.code}: ${r.body.take(200)}")
                 return if (r.refused || r.blocked) Result.success() else Result.retry()

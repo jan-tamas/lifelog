@@ -208,6 +208,11 @@ class SleepCheckTest {
         assertFalse(SleepCheck.again(found = true, attempt = 0))
         assertEquals(30, SleepCheck.EVERY_MINUTES * SleepCheck.LOOKS)
     }
+
+    @Test fun aSendSaysWhichLookFoundTheNight() {
+        assertEquals("sleep-look-1", SleepCheck.trigger(0))
+        assertEquals("sleep-look-10", SleepCheck.trigger(SleepCheck.LOOKS - 1))
+    }
 }
 
 class ContractFixtures {

@@ -49,7 +49,7 @@ object Scheduler {
     }
 
     /** Run a module's job now, as the "Send now" button does. */
-    fun now(c: Context, m: Module) {
+    fun now(c: Context, m: Module, why: String = net.tamasoft.lifelog.core.SleepCheck.BUTTON) {
         val cls = when (m) {
             Module.USAGE -> UsageWorker::class.java
             Module.HEALTH -> HealthWorker::class.java
@@ -58,12 +58,15 @@ object Scheduler {
         }
         val req = androidx.work.OneTimeWorkRequest.Builder(cls)
             .setConstraints(if (m == Module.PHOTOS) unmetered else connected)
+            .setInputData(androidx.work.Data.Builder().putString(WHY, why).build())
             .addTag(NOW).addTag("$NOW-${m.key}").build()
         // KEEP: pressed again while a send waits or runs, it carries on rather than starting over.
         WorkManager.getInstance(c).enqueueUniqueWork("now-${m.key}", ExistingWorkPolicy.KEEP, req)
     }
 
     const val NOW = "now"
+    /** Input of a job started by [now]: what asked for it. Absent on the periodic run. */
+    const val WHY = "why"
 
     /**
      * Look for a newly written night's sleep: at once after an unlock

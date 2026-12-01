@@ -43,7 +43,7 @@ class SleepCheckWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) 
             // No feed yet, or it expired: start one. What was written before
             // now is the periodic send's to carry.
             if (next == null) next = Health.changesToken(c, setOf(Health.SLEEP))
-            if (found) Scheduler.now(c, Module.HEALTH)
+            if (found) Scheduler.now(c, Module.HEALTH, SleepCheck.trigger(attempt))
             prefs.setString(Prefs.HEALTH_SLEEP_CHANGES, next)
             if (SleepCheck.again(found, attempt)) Scheduler.sleepCheck(c, attempt + 1)
         } catch (e: CancellationException) {

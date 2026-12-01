@@ -45,6 +45,12 @@ records only. A look is one local read. When a sleep record was written or
 rewritten, the ordinary send above runs at once, so the payload is the same
 one, only sooner.
 
+Every health send says what started it (since 0.1.6), in the header
+`X-Trigger`: `schedule` for the periodic send, `button` for "Send now", and
+`sleep-look-N` when the Nth look after an unlock found the night (`1` is the
+unlock's own look, each later one 3 minutes on). It is for the receiver's log
+only; the payload does not change with it.
+
 The receiver must treat a record
 sent twice, or sent by HC Webhook as well, as one.
 
