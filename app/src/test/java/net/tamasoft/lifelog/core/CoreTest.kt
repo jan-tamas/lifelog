@@ -270,6 +270,28 @@ class MotionTest {
         assertEquals(null, Motion.asks(Motion.WALKING, true, true, true, t0, t0 + Motion.STALE_MS + 1))
     }
 
+    @Test fun theSensorIsAskedOnceAndNotAtEverySend() {
+        // 0.1.7 asked at every send, the sensor answered each asking with its
+        // state, the answer was sent, and the send asked again: a loop.
+        val hour = Motion.LISTEN_AGAIN_MS
+        assertTrue(Motion.listenAgain(0, 5_000))                    // never asked
+        assertFalse(Motion.listenAgain(5_000, 5_000))               // the send a moment later
+        assertFalse(Motion.listenAgain(5_000, 5_000 + hour - 1))
+        assertTrue(Motion.listenAgain(5_000, 5_000 + hour))         // in case the asking was lost
+        assertTrue(Motion.listenAgain(9_000_000, 4_000))            // the phone restarted: its clock began again
+    }
+
+    @Test fun aChangeTheSensorSaysAgainIsNotAChange() {
+        assertTrue(Motion.fresh(0, "", 100, "3:true"))              // the first ever heard
+        assertFalse(Motion.fresh(100, "3:true", 100, "3:true"))     // said again when asked to report
+        assertFalse(Motion.fresh(100, "3:true", 40, "7:true"))      // and an older one
+        assertTrue(Motion.fresh(100, "3:true", 250, "3:false"))     // a later one is a change
+        // A state ending and the next beginning can carry one stamp: both are heard, once each.
+        assertTrue(Motion.fresh(250, "3:false", 250, "7:true"))
+        assertFalse(Motion.fresh(250, "3:false,7:true", 250, "7:true"))
+        assertFalse(Motion.fresh(250, "3:false,7:true", 250, "3:false"))
+    }
+
     @Test fun aReadingFasterThanAnyTramEndsTheAsking() {
         assertFalse(Motion.tooFast(null))
         assertFalse(Motion.tooFast(16.6f))          // 60 km/h: a tram at its fastest

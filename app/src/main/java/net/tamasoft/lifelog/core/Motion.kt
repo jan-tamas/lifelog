@@ -55,6 +55,31 @@ object Motion {
     const val STOP_MS = 4 * 60_000L
     /** A motion change heard this late is recorded, and asks nothing: the moment is gone. */
     const val STALE_MS = 3 * 60_000L
+    /** How long a listening is trusted before the sensor is asked again. */
+    const val LISTEN_AGAIN_MS = 60 * 60_000L
+
+    /**
+     * Whether the sensor needs asking to report: never asked, asked longer
+     * ago than [LISTEN_AGAIN_MS], or asked before the phone last restarted.
+     * Times are the phone's milliseconds since it started.
+     *
+     * Asking is not free of effect: the sensor answers every asking with the
+     * state it is in, as a change. In 0.1.7 every send asked again, the answer
+     * was queued and sent, and the send asked again: about 700 sends a minute
+     * of one message, until the permission was taken away.
+     */
+    fun listenAgain(askedUpMs: Long, upMs: Long) =
+        askedUpMs == 0L || upMs < askedUpMs || upMs - askedUpMs >= LISTEN_AGAIN_MS
+
+    /**
+     * Whether a change is one not heard before. The sensor stamps a change
+     * with the phone's nanoseconds since it started, and says the same change
+     * again, with the same stamp, whenever it is asked to report. [seenNanos]
+     * is the newest stamp heard and [seenKeys] the changes that carried it
+     * (a state ending and the next beginning can share one), comma-separated.
+     */
+    fun fresh(seenNanos: Long, seenKeys: String, nanos: Long, key: String) =
+        nanos > seenNanos || (nanos == seenNanos && key !in seenKeys.split(","))
 
     /**
      * What a motion change asks of the satellites, or null for nothing.

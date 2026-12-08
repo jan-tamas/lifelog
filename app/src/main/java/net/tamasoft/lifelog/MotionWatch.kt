@@ -43,6 +43,12 @@ object MotionWatch {
     private const val FIRST = "burst.first"
     private const val LAST = "burst.last"
     private const val UNTIL = "burst.until"
+    // When the sensor was last asked to report, in the phone's ms since it
+    // started; 0 when it is not listened to. And the newest change heard: the
+    // sensor's own stamp, and which changes carried it.
+    private const val LISTENING = "motion.listening"
+    private const val SEEN_AT = "motion.seenAt"
+    private const val SEEN = "motion.seen"
     private val LOCK = Any()
 
     private const val MUTABLE = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -70,7 +76,18 @@ object MotionWatch {
             runCatching { LocationServices.getFusedLocationProviderClient(c).removeLocationUpdates(onceIntent(c)) }
             close(c, force = true)
             prefs.setString(NOW, null)
+            prefs.setLong(LISTENING, 0)
             return
+        }
+        // Every send calls this, and the sensor answers every asking with its
+        // present state as a change: ask once, and again only when the asking
+        // may have been lost ([Motion.listenAgain]).
+        val up = SystemClock.elapsedRealtime()
+        if (!Motion.listenAgain(prefs.long(LISTENING), up)) return
+        prefs.setLong(LISTENING, up)
+        val failed = { why: String? ->
+            prefs.setLong(LISTENING, 0)
+            prefs.err(Module.LOCATION, "The motion sensor could not be listened to: $why")
         }
         val wanted = Motion.KEPT.flatMap { type ->
             listOf(ActivityTransition.ACTIVITY_TRANSITION_ENTER, ActivityTransition.ACTIVITY_TRANSITION_EXIT).map {
@@ -79,23 +96,39 @@ object MotionWatch {
         }
         runCatching {
             client.requestActivityTransitionUpdates(ActivityTransitionRequest(wanted), motionIntent(c))
-                .addOnFailureListener { prefs.err(Module.LOCATION, "The motion sensor could not be listened to: ${it.message}") }
-        }.onFailure { prefs.err(Module.LOCATION, "The motion sensor could not be listened to: ${it.message}") }
+                .addOnFailureListener { failed(it.message) }
+        }.onFailure { failed(it.message) }
     }
 
-    /** The sensor's changes, oldest first: each is sent, and a ride beginning or ending asks the satellites. */
-    fun heard(c: Context, events: List<Triple<Int, Boolean, Long>>) {
-        synchronized(LOCK) { heardLocked(c, events) }
-    }
+    /** One change as the sensor reported it: Google's activity number, begun or ended, when, and the sensor's own stamp. */
+    data class Heard(val type: Int, val enter: Boolean, val atMs: Long, val nanos: Long)
 
-    private fun heardLocked(c: Context, events: List<Triple<Int, Boolean, Long>>) {
+    /**
+     * The sensor's changes: each one not heard before is sent, and a ride
+     * beginning or ending asks the satellites. Returns how many were new.
+     */
+    fun heard(c: Context, events: List<Heard>): Int = synchronized(LOCK) { heardLocked(c, events) }
+
+    private fun heardLocked(c: Context, events: List<Heard>): Int {
         val prefs = Prefs(c)
-        val cfg = prefs.config ?: return
+        val cfg = prefs.config ?: return 0
         val q = Location.queue(c)
         closeLocked(c, force = false)
         val now = System.currentTimeMillis()
-        for ((type, enter, at) in events.sortedBy { it.third }) {
+        var seenAt = prefs.long(SEEN_AT)
+        var seen = prefs.string(SEEN) ?: ""
+        if (SystemClock.elapsedRealtimeNanos() < seenAt) { seenAt = 0; seen = "" }   // the phone restarted
+        var new = 0
+        for (e in events.sortedBy { it.nanos }) {
+            val (type, enter, at) = e
+            val key = "$type:$enter"
+            if (!Motion.fresh(seenAt, seen, e.nanos, key)) continue      // said again, not a change
+            seen = if (e.nanos > seenAt) key else "$seen,$key"
+            seenAt = e.nanos
+            prefs.setLong(SEEN_AT, seenAt)
+            prefs.setString(SEEN, seen)
             val word = Motion.word(type) ?: continue
+            new++
             q.add(OwnTracks.motion(at, cfg.tid, cfg.topic, word, enter, OwnTracks.newId()).toString())
             if (enter) prefs.setString(NOW, word) else if (prefs.string(NOW) == word) prefs.setString(NOW, null)
             val ask = Motion.asks(word, enter, !prefs.bool(RIDE_ASKED), prefs.bool(RODE), at, now)
@@ -108,6 +141,7 @@ object MotionWatch {
             }
             if (ask != null) start(c, ask)
         }
+        return new
     }
 
     @SuppressLint("MissingPermission")
@@ -225,14 +259,16 @@ class MotionReceiver : BroadcastReceiver() {
         val wall = System.currentTimeMillis()
         val up = SystemClock.elapsedRealtimeNanos()
         try {
-            MotionWatch.heard(c, result.transitionEvents.map {
-                Triple(it.activityType, it.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER,
-                    wall - (up - it.elapsedRealTimeNanos) / 1_000_000)
+            val new = MotionWatch.heard(c, result.transitionEvents.map {
+                MotionWatch.Heard(it.activityType, it.transitionType == ActivityTransition.ACTIVITY_TRANSITION_ENTER,
+                    wall - (up - it.elapsedRealTimeNanos) / 1_000_000, it.elapsedRealTimeNanos)
             })
+            // Only a change that is new is worth a send: the sensor repeats
+            // its state whenever it is asked, and a send asks.
+            if (new > 0) Scheduler.locationQueued(c)
         } catch (e: Exception) {
             prefs.err(Module.LOCATION, "A motion change could not be kept: ${e.message}")
         }
-        Scheduler.locationQueued(c)
     }
 }
 

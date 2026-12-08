@@ -78,6 +78,8 @@ keep a message type it does not know, as OwnTracks' own recorder does.
   the enter that follows usually carry the same second, so a server that
   drops repeats must count `activity` and `event` into what makes one.
   It is the phone's claim and no more: it cannot tell a tram from a car.
+  Each change is sent once (since 0.1.8; 0.1.7 sent the newest one again and
+  again, in a loop, which a server that drops repeats did not store).
 - **Satellite readings**: `location` messages with `"m": 2` and
   `"source": "gps"` (OwnTracks' own marks for its frequent mode and for the
   satellite receiver; every other reading is `"m": 1`, `"source": "fused"`).
