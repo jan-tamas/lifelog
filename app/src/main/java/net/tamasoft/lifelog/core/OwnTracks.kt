@@ -21,10 +21,21 @@ data class Fix(val timeMs: Long, val lat: Double, val lon: Double, val acc: Floa
  * unchanged: `location` for a reading, `transition` for entering or leaving a
  * region. The battery and network fields are kept because the location page
  * measures the phone's battery drain from them.
+ *
+ * Two messages are this app's own, on the same route: `motion`, what the
+ * phone's motion sensor said began or ended, and `burst`, what came of asking
+ * the satellites for readings ([Motion]).
  */
 object OwnTracks {
+    /**
+     * [satellites] marks a reading asked of the satellites during a burst, in
+     * OwnTracks' own words: monitoring mode 2 ("move") and source "gps".
+     * [motion] is what the motion sensor last said, in the field OwnTracks
+     * fills on an iPhone.
+     */
     fun location(f: Fix, tid: String, topic: String, battery: Int?, batteryStatus: Int,
-                 conn: String, regions: List<Region>, id: String): JSONObject {
+                 conn: String, regions: List<Region>, id: String,
+                 satellites: Boolean = false, motion: String? = null): JSONObject {
         val o = JSONObject()
             .put("_type", "location")
             .put("_id", id)
@@ -34,8 +45,8 @@ object OwnTracks {
             .put("created_at", System.currentTimeMillis() / 1000)
             .put("lat", f.lat)
             .put("lon", f.lon)
-            .put("m", 1)
-            .put("source", "fused")
+            .put("m", if (satellites) 2 else 1)
+            .put("source", if (satellites) "gps" else "fused")
             .put("conn", conn)
             .put("bs", batteryStatus)
         f.acc?.let { o.put("acc", it.roundToInt()) }
@@ -47,6 +58,39 @@ object OwnTracks {
         val inside = JSONArray()
         regions.filter { metres(f.lat, f.lon, it.lat, it.lon) <= it.rad }.forEach { inside.put(it.desc) }
         if (inside.length() > 0) o.put("inregions", inside)
+        motion?.let { o.put("motionactivities", JSONArray().put(it)) }
+        return o
+    }
+
+    /** The motion sensor said [activity] began ([enter]) or ended. */
+    fun motion(timeMs: Long, tid: String, topic: String, activity: String, enter: Boolean,
+               id: String): JSONObject = JSONObject()
+        .put("_type", "motion")
+        .put("_id", id)
+        .put("tid", tid)
+        .put("topic", "$topic/motion")
+        .put("tst", timeMs / 1000)
+        .put("activity", activity)
+        .put("event", if (enter) "enter" else "leave")
+
+    /**
+     * What came of asking the satellites: from [startMs], because a ride began
+     * or ended ([why]), [fixes] readings came, the first after
+     * [firstAfterS] seconds, the last at [endMs]. No readings at all is the
+     * statement that matters: the phone was moving and the sky was not there.
+     */
+    fun burst(startMs: Long, tid: String, topic: String, why: String, fixes: Int,
+              firstAfterS: Long?, endMs: Long, id: String): JSONObject {
+        val o = JSONObject()
+            .put("_type", "burst")
+            .put("_id", id)
+            .put("tid", tid)
+            .put("topic", "$topic/motion")
+            .put("tst", startMs / 1000)
+            .put("why", why)
+            .put("fixes", fixes)
+            .put("end", endMs / 1000)
+        firstAfterS?.let { o.put("first", it) }
         return o
     }
 

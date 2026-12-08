@@ -27,6 +27,13 @@ unchanged. See [docs/CONTRACT.md](docs/CONTRACT.md).
 - **Nothing about you in the app.** The address, the tokens and the places
   come from your server when you pair.
 
+With Android's "Physical activity" permission, the location module also sends
+what the phone's motion sensor says began or ended (walking, cycling, in a
+vehicle), and asks the satellites for a reading every few seconds during the
+first five minutes of a ride, so the server can see where a tram stopped.
+Five minutes however long the ride is: a five-hour train costs the same as a
+tram to the next stop.
+
 It is not on Google Play: Play does not allow reading SMS and the call log
 outside a messaging or dialler app, and restricts accessibility services and
 usage access. Install the APK, or follow the repository with Obtainium.

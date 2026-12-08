@@ -46,6 +46,9 @@ object Perms {
     fun fineLocation(c: Context) = granted(c, Manifest.permission.ACCESS_FINE_LOCATION)
     fun backgroundLocation(c: Context) = granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
+    /** "Physical activity": what the motion sensor says (walking, cycling, in a vehicle). */
+    fun activity(c: Context) = granted(c, Manifest.permission.ACTIVITY_RECOGNITION)
+
     val photoRead: String get() =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
 

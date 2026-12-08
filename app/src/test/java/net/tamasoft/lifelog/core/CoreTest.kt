@@ -192,6 +192,97 @@ class OwnTracksTest {
         assertEquals("leave", t.getString("event"))
         assertEquals("owntracks/user/phone/event", t.getString("topic"))
     }
+
+    @Test fun anOrdinaryReadingIsMarkedAsItAlwaysWas() {
+        val f = Fix(1_762_000_000_000, 50.0001, 14.4001, 12.4f, 230.0, 3f, 2f, 90f)
+        val o = OwnTracks.location(f, "AB", "owntracks/user/phone", 80, 1, "w", emptyList(), "abcd1234")
+        assertEquals(1, o.getInt("m"))
+        assertEquals("fused", o.getString("source"))
+        assertFalse(o.has("motionactivities"))
+    }
+
+    @Test fun aSatelliteReadingSaysSoInOwnTracksWords() {
+        val f = Fix(1_762_000_000_000, 50.0001, 14.4001, 4f, 230.0, 3f, 9.5f, 90f)
+        val o = OwnTracks.location(f, "AB", "owntracks/user/phone", 80, 1, "m", emptyList(), "abcd1234",
+            satellites = true, motion = Motion.VEHICLE)
+        assertEquals(2, o.getInt("m"))
+        assertEquals("gps", o.getString("source"))
+        assertEquals("automotive", o.getJSONArray("motionactivities").getString(0))
+        assertEquals(34, o.getInt("vel"))
+    }
+
+    @Test fun aBurstWithNoReadingSaysNothingCame() {
+        val none = OwnTracks.burst(1_762_000_000_000, "AB", "owntracks/user/phone", "ride", 0, null, 1_762_000_090_000, "x")
+        assertEquals(0, none.getInt("fixes"))
+        assertFalse(none.has("first"))
+        assertEquals(1_762_000_090L, none.getLong("end"))
+        val some = OwnTracks.burst(1_762_000_000_000, "AB", "owntracks/user/phone", "ride", 58, 7, 1_762_000_300_000, "x")
+        assertEquals(7, some.getLong("first"))
+    }
+}
+
+class MotionTest {
+    private val t0 = 1_762_000_000_000
+
+    @Test fun googlesNumbersAreOwnTracksWords() {
+        assertEquals("automotive", Motion.word(0))
+        assertEquals("cycling", Motion.word(1))
+        assertEquals("stationary", Motion.word(3))
+        assertEquals("walking", Motion.word(7))
+        assertEquals("running", Motion.word(8))
+        assertEquals(null, Motion.word(2))          // "on foot": walking and running say it better
+        assertEquals(null, Motion.word(5))          // tilting
+        assertTrue(Motion.KEPT.all { Motion.word(it) != null })
+    }
+
+    @Test fun aRideIsAskedAboutOnceHoweverLongItIs() {
+        // He walked to the stop: the ride that begins is asked about.
+        assertEquals(Motion.Ask.RIDE, Motion.asks(Motion.VEHICLE, true, true, false, t0, t0))
+        // The train stood in a station and moved off again, and nobody walked: not asked again.
+        assertEquals(null, Motion.asks(Motion.VEHICLE, true, false, true, t0, t0))
+        // Standing still asks nothing, and neither does anything ENDING: a train
+        // in a station "leaves" the vehicle fifteen times before he gets off.
+        assertEquals(null, Motion.asks(Motion.STILL, true, true, true, t0, t0))
+        for (a in listOf(Motion.VEHICLE, Motion.WALKING, Motion.RUNNING, Motion.CYCLING, Motion.STILL)) {
+            assertEquals(null, Motion.asks(a, false, true, true, t0, t0))
+        }
+    }
+
+    @Test fun onlyHisOwnPowerMakesTheNextRideANewOne() {
+        assertTrue(Motion.ownPower(Motion.WALKING))
+        assertTrue(Motion.ownPower(Motion.RUNNING))
+        assertTrue(Motion.ownPower(Motion.CYCLING))
+        assertFalse(Motion.ownPower(Motion.STILL))
+        assertFalse(Motion.ownPower(Motion.VEHICLE))
+    }
+
+    @Test fun theEndOfARideIsAskedAboutOnceWhenHeWalksAway() {
+        for (a in listOf(Motion.WALKING, Motion.RUNNING, Motion.CYCLING)) {
+            assertEquals(Motion.Ask.STOP, Motion.asks(a, true, true, true, t0, t0))
+            // A walk that follows no ride asks nothing: he walks about the house all day.
+            assertEquals(null, Motion.asks(a, true, true, false, t0, t0))
+        }
+    }
+
+    @Test fun aChangeHeardLateAsksNothing() {
+        assertEquals(null, Motion.asks(Motion.VEHICLE, true, true, false, t0, t0 + Motion.STALE_MS + 1))
+        assertEquals(Motion.Ask.RIDE, Motion.asks(Motion.VEHICLE, true, true, false, t0, t0 + Motion.STALE_MS))
+        assertEquals(null, Motion.asks(Motion.WALKING, true, true, true, t0, t0 + Motion.STALE_MS + 1))
+    }
+
+    @Test fun aReadingFasterThanAnyTramEndsTheAsking() {
+        assertFalse(Motion.tooFast(null))
+        assertFalse(Motion.tooFast(16.6f))          // 60 km/h: a tram at its fastest
+        assertTrue(Motion.tooFast(25f))             // 90 km/h: a train, a motorway
+    }
+
+    @Test fun aRidesReadingsEndFiveMinutesAfterItBegan() {
+        // The first reading came after 20 seconds: the rest of the five minutes is asked for.
+        assertEquals(Motion.RIDE_MS - 20_000, Motion.rideLeftMs(t0, t0 + 20_000))
+        // Never less than one more reading, never past the five minutes by more than that.
+        assertEquals(Motion.EVERY_MS, Motion.rideLeftMs(t0, t0 + Motion.RIDE_MS + 60_000))
+        assertTrue(Motion.PROBE_MS < Motion.RIDE_MS)
+    }
 }
 
 /**
@@ -242,6 +333,19 @@ class ContractFixtures {
             OwnTracks.location(f, "AB", "owntracks/user/phone", 81, 1, "w", listOf(home), "0a1b2c3d").toString())
         java.io.File(out, "transition.json").writeText(
             OwnTracks.transition(f, "AB", "owntracks/user/phone", home, true, "4e5f6a7b").toString())
+        // What the motion sensor adds: a change, a satellite reading of a burst, and what came of two bursts.
+        java.io.File(out, "motion.json").writeText(
+            OwnTracks.motion(ms("2026-11-03T08:10:00Z"), "AB", "owntracks/user/phone", Motion.VEHICLE, true, "8c9d0e1f").toString())
+        val g = Fix(ms("2026-11-03T08:10:20Z"), 50.0712, 14.4031, 5f, 212.0, 4f, 8.3f, 270f)
+        java.io.File(out, "location-satellites.json").writeText(
+            OwnTracks.location(g, "AB", "owntracks/user/phone", 80, 1, "m", listOf(home), "2a3b4c5d",
+                satellites = true, motion = Motion.VEHICLE).toString())
+        java.io.File(out, "burst.json").writeText(
+            OwnTracks.burst(ms("2026-11-03T08:10:00Z"), "AB", "owntracks/user/phone", Motion.Ask.RIDE.why, 56, 20,
+                ms("2026-11-03T08:15:00Z"), "6e7f8a9b").toString())
+        java.io.File(out, "burst-none.json").writeText(
+            OwnTracks.burst(ms("2026-11-03T18:00:00Z"), "AB", "owntracks/user/phone", Motion.Ask.RIDE.why, 0, null,
+                ms("2026-11-03T18:01:30Z"), "0c1d2e3f").toString())
 
         val m = Meta("com.fitbit.FitbitMobile", 2, id = "rec-1", lastModified = Instant.parse("2026-11-03T08:00:00Z"),
             manufacturer = "Google", model = "Pixel Watch 3", deviceType = 1)

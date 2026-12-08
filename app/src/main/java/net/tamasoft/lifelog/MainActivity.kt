@@ -374,12 +374,17 @@ class MainActivity : ComponentActivity() {
         val c = LocalContext.current
         ModuleSection(prefs, cfg, Module.LOCATION,
             "A location reading every 15 minutes, with battery level and network, in OwnTracks' " +
-                "format, and a message on entering or leaving each place below.") {
+                "format, and a message on entering or leaving each place below. With “Physical " +
+                "activity” allowed: what the motion sensor says began or ended (walking, cycling, " +
+                "a vehicle), and satellite readings every few seconds for the first five minutes of a ride.") {
             Need("Precise location", Perms.fineLocation(c)) {
                 ask(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
             Need("Location all the time (choose “Allow all the time”)", Perms.backgroundLocation(c),
                 if (Perms.fineLocation(c)) ({ ask(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }) else null)
+            Need("Physical activity (how a journey was travelled)", Perms.activity(c)) {
+                ask(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION))
+            }
             if (cfg.regions.isEmpty()) Text("No places from the server.", style = MaterialTheme.typography.bodySmall)
             else Text("Places: " + cfg.regions.joinToString(", ") { "${it.desc} (${it.rad} m)" }, style = MaterialTheme.typography.bodySmall)
             val q = Location.queue(c)

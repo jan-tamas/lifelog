@@ -32,6 +32,8 @@ import java.io.File
  * and an enter or leave message for each region in the pairing code (Home),
  * posted one message per request to the receiver's OwnTracks route.
  * Readings are queued on the phone first, so being offline delays them only.
+ * What the motion sensor adds to this, a few minutes of satellite readings
+ * when a ride begins, is [MotionWatch]'s.
  */
 object Location {
     const val INTERVAL_MS = 15 * 60_000L
@@ -55,6 +57,7 @@ object Location {
         val fused = LocationServices.getFusedLocationProviderClient(c)
         val fences = LocationServices.getGeofencingClient(c)
         val on = prefs.on(Module.LOCATION) && Perms.fineLocation(c)
+        MotionWatch.apply(c, on)
         if (!on) {
             fused.removeLocationUpdates(updatesIntent(c))
             fences.removeGeofences(fenceIntent(c))
@@ -106,11 +109,14 @@ class LocationReceiver : BroadcastReceiver() {
         val cfg = prefs.config ?: return
         if (!prefs.on(Module.LOCATION)) return
         val result = LocationResult.extractResult(intent) ?: return
+        MotionWatch.close(c)                  // a burst whose time is over says what came of it
         val (batt, bs) = Location.battery(c)
         val conn = Location.conn(c)
         val q = Location.queue(c)
+        val motion = MotionWatch.now(c)
         for (l in result.locations) {
-            q.add(OwnTracks.location(Location.fix(l), cfg.tid, cfg.topic, batt, bs, conn, cfg.regions, OwnTracks.newId()).toString())
+            q.add(OwnTracks.location(Location.fix(l), cfg.tid, cfg.topic, batt, bs, conn, cfg.regions,
+                OwnTracks.newId(), motion = motion).toString())
         }
         Scheduler.locationQueued(c)
     }
@@ -151,6 +157,7 @@ class LocationUploadWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c,
         // Android drops every region when location is switched off on the phone;
         // adding them again with the same names replaces them, so this runs hourly.
         if (prefs.on(Module.LOCATION)) Location.apply(c)
+        MotionWatch.close(c)
         UPLOAD.withLock { upload(c, prefs, cfg.url, token) }
     }
 
